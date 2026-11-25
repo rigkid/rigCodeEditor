@@ -4,8 +4,8 @@
 #include <string>
 #include <unordered_map>
 
-#include "core/pack/IPack.h"
 #include "TextEditor.h"
+#include "core/pack/IPack.h"
 
 struct ImFont;
 
@@ -42,7 +42,7 @@ class rigCodeEditor : public IPack {
 
 	/**
 	 * @brief Highlighted inline TextEditor for a `CCode` buffer.
-	 * @details Shared by Properties and kit panels (e.g. Snippets). Same slots  - 
+	 * @details Shared by Properties and kit panels (e.g. Snippets). Same slots  -
 	 * edits stay in sync when both are visible.
 	 */
 	bool drawLightEdit(uint32_t entity, std::string& text, const std::string& language,
@@ -52,6 +52,7 @@ class rigCodeEditor : public IPack {
 	struct PropLightEditor {
 		TextEditor editor;
 		std::string language;
+		std::string mirror; ///< Last text pushed to / pulled from the widget
 		bool seeded = false;
 	};
 

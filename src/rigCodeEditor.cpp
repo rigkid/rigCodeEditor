@@ -1,17 +1,17 @@
 #include "rigCodeEditor.h"
 
-#include "core/IMui.h"
-#include "core/pack/PackRegistry.h"
-#include "core/RigKitEngine.h"
-#include "ecs/MEcs.h"
 #include "CAssetRef.h"
 #include "CCode.h"
 #include "CodeEditorFonts.h"
 #include "CodeEditorWindow.h"
-#include "Mui.h"
 #include "MWindow.h"
+#include "Mui.h"
 #include "PropertiesWindow.h"
 #include "TextEditorView.h"
+#include "core/IMui.h"
+#include "core/RigKitEngine.h"
+#include "core/pack/PackRegistry.h"
+#include "ecs/MEcs.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -184,10 +184,9 @@ void rigCodeEditor::wirePropertiesHooks() {
 		m_window->panel().selectSidebarEntryById(std::to_string(entity));
 	});
 
-	props->setCodeLightEditDraw([this](uint32_t entity, std::string& text,
-									   const std::string& language, float height, bool readOnly) {
-		return drawLightEdit(entity, text, language, height, readOnly);
-	});
+	props->setCodeLightEditDraw(
+		[this](uint32_t entity, std::string& text, const std::string& language, float height,
+			   bool readOnly) { return drawLightEdit(entity, text, language, height, readOnly); });
 }
 
 bool rigCodeEditor::drawLightEdit(uint32_t entity, std::string& text, const std::string& language,
@@ -201,10 +200,12 @@ bool rigCodeEditor::drawLightEdit(uint32_t entity, std::string& text, const std:
 		slot.editor.SetFont(m_font);
 	}
 
-	// Seed on first use / resync when the buffer changed underneath and we aren't typing.
-	const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
-	if (!slot.seeded || (!focused && slot.editor.GetText() != text)) {
+	// Resync whenever ECS text changes underneath (catalog Load, regenerate, etc.).
+	// Do not gate on window focus - the Snippets combo lives in the same window,
+	// so a Load while focused never refreshed the widget and left the old body.
+	if (!slot.seeded || slot.mirror != text) {
 		slot.editor.SetText(text);
+		slot.mirror = text;
 		slot.seeded = true;
 	}
 
@@ -213,6 +214,7 @@ bool rigCodeEditor::drawLightEdit(uint32_t entity, std::string& text, const std:
 	ImGui::PopID();
 	if (changed) {
 		text = slot.editor.GetText();
+		slot.mirror = text;
 	}
 	return changed;
 }
