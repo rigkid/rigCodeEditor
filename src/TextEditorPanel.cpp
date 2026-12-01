@@ -37,6 +37,7 @@ void TextEditorPanel::setText(const std::string& text, TextEditor::LanguageDefin
 		m_editor.SetLanguageDefinition(lang);
 	m_editor.SetText(text);
 	m_statusMessage.clear();
+	invalidateStatusNote();
 }
 
 std::string TextEditorPanel::getText() const {
@@ -61,8 +62,7 @@ void TextEditorPanel::setSidebarEntries(std::vector<SidebarEntry> entries) {
 	m_sidebarEntries = std::move(entries);
 
 	if (activeKey.empty()) {
-		const bool nothingOpen =
-			m_activeOpenFile < 0 && m_pendingOpen < 0 && m_pendingSidebar < 0;
+		const bool nothingOpen = m_activeOpenFile < 0 && m_pendingOpen < 0 && m_pendingSidebar < 0;
 		m_sidebarSelected = -1;
 		if (nothingOpen && !m_sidebarEntries.empty())
 			m_pendingSidebar = 0;
@@ -144,6 +144,7 @@ void TextEditorPanel::loadSidebarEntry(int index) {
 			m_editor.SetLanguageDefinition(TextEditor::LanguageDefinitionId::None);
 		m_editor.SetReadOnlyEnabled(!e.write);
 		m_statusMessage.clear();
+		invalidateStatusNote();
 	} else if (!e.path.empty()) {
 		std::string text, err;
 		if (readFileText(e.path, text, err)) {
@@ -154,6 +155,7 @@ void TextEditorPanel::loadSidebarEntry(int index) {
 			else
 				detectLanguage(e.path);
 			m_statusMessage.clear();
+			invalidateStatusNote();
 		} else {
 			m_statusMessage = err;
 		}
@@ -289,6 +291,7 @@ void TextEditorPanel::activateOpenFile(int index) {
 		m_editor.SetLanguageDefinition(buf.lang);
 		m_lastUndoIndex = m_editor.GetUndoIndex();
 		m_statusMessage.clear();
+		invalidateStatusNote();
 		return;
 	}
 	flushSidebarEntry();
@@ -301,9 +304,23 @@ void TextEditorPanel::activateOpenFile(int index) {
 	m_editor.SetLanguageDefinition(buf.lang);
 	m_lastUndoIndex = m_editor.GetUndoIndex();
 	m_statusMessage.clear();
+	invalidateStatusNote();
 }
 
 void TextEditorPanel::openPath(const std::string& path) {
+	std::error_code ec;
+	if (fs::is_directory(path, ec)) {
+		m_statusMessage = "Not a file: " + path;
+		return;
+	}
+	if (m_onOpen) {
+		m_onOpen(path);
+		return;
+	}
+	loadPath(path);
+}
+
+void TextEditorPanel::loadPath(const std::string& path) {
 	std::error_code ec;
 	if (fs::is_directory(path, ec)) {
 		m_statusMessage = "Not a file: " + path;
@@ -348,6 +365,7 @@ void TextEditorPanel::openPath(const std::string& path) {
 	detectLanguage(path);
 	m_lastUndoIndex = m_editor.GetUndoIndex();
 	m_statusMessage.clear();
+	invalidateStatusNote();
 }
 
 void TextEditorPanel::closeOpenFile(int index) {
@@ -382,6 +400,10 @@ void TextEditorPanel::closeOpenFile(int index) {
 }
 
 void TextEditorPanel::newDocument() {
+	if (m_onNew) {
+		m_onNew();
+		return;
+	}
 	flushSidebarEntry();
 	stashActiveBuffer();
 	if (!m_openFilesSidebar) {
@@ -460,9 +482,9 @@ void TextEditorPanel::drawContents() {
 		if (!m_openFile)
 			return;
 		m_openFile("Open File",
-				   {".cpp", ".h",        ".hpp", ".c",   ".cs",  ".py",  ".lua", ".glsl", ".vert",
-					".frag", ".gcode", ".nc",  ".fea", ".json", ".xml", ".svg", ".txt",  ".md",
-					".markdown", ".csv", ".tsv", ".*"},
+				   {".cpp",	 ".h",	  ".hpp",	   ".c",   ".cs",  ".py",	".lua", ".glsl",
+					".vert", ".frag", ".gcode",	   ".nc",  ".fea", ".json", ".xml", ".svg",
+					".txt",	 ".md",	  ".markdown", ".csv", ".tsv", ".*"},
 				   [this](const std::string& path) { openPath(path); });
 	};
 
@@ -498,9 +520,11 @@ void TextEditorPanel::drawContents() {
 			else
 				doSave();
 		}
-		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_W) && m_openFilesSidebar &&
-			m_activeOpenFile >= 0) {
-			closeOpenFile(m_activeOpenFile);
+		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_W)) {
+			if (m_openFilesSidebar && m_activeOpenFile >= 0)
+				closeOpenFile(m_activeOpenFile);
+			else if (m_onClose)
+				m_onClose();
 		}
 		handleFindReplaceShortcuts();
 	}
@@ -536,6 +560,10 @@ void TextEditorPanel::drawContents() {
 				ImGui::Separator();
 				if (ImGui::MenuItem("Close", "Ctrl+W"))
 					closeOpenFile(m_activeOpenFile);
+			} else if (m_onClose) {
+				ImGui::Separator();
+				if (ImGui::MenuItem("Close", "Ctrl+W"))
+					m_onClose();
 			}
 			ImGui::EndMenu();
 		}
@@ -651,7 +679,15 @@ void TextEditorPanel::drawContents() {
 	const bool hasOpenFiles = m_openFilesSidebar && !m_openFiles.empty();
 	const bool holdSelection = m_pendingSidebar >= 0 || m_pendingOpen >= 0;
 
-	if (hasHostEntries || hasOpenFiles) {
+	if (!m_showTabBar) {
+		if (m_pendingSidebar >= 0) {
+			activateSidebarEntry(m_pendingSidebar);
+			m_pendingSidebar = -1;
+		} else if (m_pendingOpen >= 0) {
+			activateOpenFile(m_pendingOpen);
+			m_pendingOpen = -1;
+		}
+	} else if (hasHostEntries || hasOpenFiles) {
 		const ImGuiTabBarFlags tabFlags =
 			ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_Reorderable;
 		if (ImGui::BeginTabBar("##code_tabs", tabFlags)) {
@@ -773,12 +809,36 @@ void TextEditorPanel::drawContents() {
 	ImGui::Separator();
 	int curLine = 0, curCol = 0;
 	m_editor.GetCursorPosition(curLine, curCol);
+	const char* langName = m_editor.GetLanguageDefinitionName();
+	if (m_statusNoteFn) {
+		const std::string lang = langName ? langName : "";
+		// A long G-code buffer is expensive to walk. Wait until edits pause.
+		if (m_statusNoteUndo != undoIndex || m_statusNoteLang != lang) {
+			m_statusNoteUndo = undoIndex;
+			m_statusNoteLang = lang;
+			m_statusNotePending = true;
+			m_statusNoteDue = ImGui::GetTime() + 0.4;
+		}
+		if (m_statusNotePending && ImGui::GetTime() >= m_statusNoteDue) {
+			m_statusNotePending = false;
+			StatusNote note = m_statusNoteFn(m_editor.GetText(), langName);
+			m_statusNote = std::move(note.label);
+			m_statusNoteTip = std::move(note.tooltip);
+		}
+	}
+
 	if (!m_statusMessage.empty()) {
 		ImGui::TextColored(ImVec4(1.f, 0.45f, 0.4f, 1.f), "%s", m_statusMessage.c_str());
 	} else {
 		ImGui::TextDisabled("Ln %d, Col %d   |   %d lines   |   %s%s", curLine + 1, curCol + 1,
-							m_editor.GetLineCount(), m_editor.GetLanguageDefinitionName(),
+							m_editor.GetLineCount(), langName,
 							m_editor.IsReadOnlyEnabled() ? "   [Read Only]" : "");
+		if (!m_statusNote.empty()) {
+			ImGui::SameLine(0.f, 0.f);
+			ImGui::TextDisabled("   |   %s", m_statusNote.c_str());
+			if (!m_statusNoteTip.empty() && ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", m_statusNoteTip.c_str());
+		}
 	}
 }
 

@@ -88,6 +88,37 @@ class TextEditorPanel {
 	void setOpenFilesSidebarEnabled(bool enabled) { m_openFilesSidebar = enabled; }
 	bool isOpenFilesSidebarEnabled() const { return m_openFilesSidebar; }
 
+	/** @brief Draw the tab strip. Off when this window is a single file. */
+	void setShowTabBar(bool enabled) { m_showTabBar = enabled; }
+
+	/**
+	 * @brief Hand New / Open / Close to the host.
+	 * @details Set when each file is its own window. Empty callbacks keep the
+	 * in-panel tab behavior. Invoked from the menu and shortcuts; the host
+	 * should defer window creation until after the current ImGui frame.
+	 */
+	void setFileActions(std::function<void()> onNew, std::function<void(const std::string&)> onOpen,
+						std::function<void()> onClose) {
+		m_onNew = std::move(onNew);
+		m_onOpen = std::move(onOpen);
+		m_onClose = std::move(onClose);
+	}
+
+	struct StatusNote {
+		std::string label;
+		std::string tooltip;
+	};
+	/**
+	 * @brief Extra status-bar text for the buffer on screen.
+	 * @details Called when the undo index or language changes, with the full
+	 * buffer text. Empty label draws nothing. Not called every frame.
+	 */
+	void setStatusNote(
+		std::function<StatusNote(const std::string& text, const char* language)> fn) {
+		m_statusNoteFn = std::move(fn);
+		m_statusNoteUndo = -1;
+	}
+
 	const std::string& filePath() const { return m_filePath; }
 
 	/**
@@ -96,6 +127,8 @@ class TextEditorPanel {
 	 * Does not create a `CCode` entity.
 	 */
 	void openPath(const std::string& path);
+	/** @brief Load @p path into this panel. Does not call the Open file action. */
+	void loadPath(const std::string& path);
 
 	void setHighlightLine(int line);
 	void setCursorLine(int line);
@@ -148,6 +181,7 @@ class TextEditorPanel {
 	void activateOpenFile(int index);
 	void closeOpenFile(int index);
 	void newDocument();
+	void invalidateStatusNote() { m_statusNoteUndo = -1; }
 	void renameActivePath(const std::string& path);
 	void writeActiveToDisk(const std::string& path);
 
@@ -169,6 +203,17 @@ class TextEditorPanel {
 	int m_lastUndoIndex = 0;		///< Cheap edit detector for buffer write-back.
 
 	bool m_openFilesSidebar = true;
+	bool m_showTabBar = true;
+	std::function<void()> m_onNew;
+	std::function<void(const std::string&)> m_onOpen;
+	std::function<void()> m_onClose;
+	std::function<StatusNote(const std::string&, const char*)> m_statusNoteFn;
+	std::string m_statusNote;
+	std::string m_statusNoteTip;
+	int m_statusNoteUndo = -1;
+	std::string m_statusNoteLang;
+	bool m_statusNotePending = false;
+	double m_statusNoteDue = 0;
 	std::vector<OpenBuffer> m_openFiles;
 	int m_activeOpenFile = -1;
 	// One-shot tab to show. SetSelected every frame snaps the click back and

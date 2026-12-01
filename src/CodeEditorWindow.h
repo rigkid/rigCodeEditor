@@ -37,6 +37,7 @@ class CodeEditorWindow : public ImGuiPanel {
 
   private:
 	TextEditorPanel m_panel;
+	bool m_peerDockApplied = false;
 };
 
 } // namespace rigkit
