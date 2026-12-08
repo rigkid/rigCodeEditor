@@ -42,6 +42,7 @@ class rigCodeEditor : public IPack {
 
 	bool init() override;
 	void setup() override;
+	void update(float deltaTime) override;
 
 	const Options& options() const { return m_opts; }
 	ImFont* editorFont() const { return m_font; }
@@ -93,6 +94,7 @@ class rigCodeEditor : public IPack {
 	Options m_opts;
 	ImFont* m_font = nullptr;
 	bool m_fontHookRegistered = false;
+	bool m_windowsReady = false;
 	CodeEditorWindow* m_window = nullptr;
 	/// Cheap change detector so tabs are rebuilt only when buffers differ.
 	std::string m_bufferSignature;

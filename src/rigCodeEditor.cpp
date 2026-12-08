@@ -173,10 +173,7 @@ void rigCodeEditor::setup() {
 	// Re-wire now that a window may exist (Open in Code Editor needs it).
 	wirePropertiesHooks();
 
-	if (auto* ecs = engine->getECSManager()) {
-		ecs->registerSystem("rigCodeEditor.codeBuffers", SystemPhase::Update,
-							[this](MEcs& e) { syncCodeBuffers(e); });
-	}
+	m_windowsReady = true;
 
 	// File dialogs own the GLFW drop callback and reinstall it every frame.
 	// Unclaimed drops (no dialog open) open here. Per-buffer mode queues the
@@ -201,6 +198,16 @@ void rigCodeEditor::setup() {
 
 	spdlog::info("[rigCodeEditor] Code Editor registered (visible={} perBuffer={})",
 				 m_opts.windowVisible, m_opts.windowPerBuffer);
+}
+
+void rigCodeEditor::update(float /*deltaTime*/) {
+	if (!m_windowsReady) {
+		return;
+	}
+	auto* engine = getEngine();
+	if (auto* ecs = engine ? engine->getECSManager() : nullptr) {
+		syncCodeBuffers(*ecs);
+	}
 }
 
 void rigCodeEditor::wirePropertiesHooks() {
