@@ -296,7 +296,7 @@ void rigCodeEditor::addWindowHook(std::function<void(CodeEditorWindow&)> hook) {
 }
 
 void rigCodeEditor::configureCodeWindow(CodeEditorWindow& win, bool fileWindow) {
-	auto* ui = getEngine() ? getEngine()->getUiManager() : nullptr;
+	auto* ui = getEngine() ? dynamic_cast<Mui*>(getEngine()->getUiManager()) : nullptr;
 	if (ui) {
 		win.panel().setDialogCallbacks(
 			[ui](const std::string& title, std::vector<std::string> filters,
