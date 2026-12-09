@@ -43,6 +43,7 @@ class rigCodeEditor : public IPack {
 	bool init() override;
 	void setup() override;
 	void update(float deltaTime) override;
+	void cleanup() override;
 
 	const Options& options() const { return m_opts; }
 	ImFont* editorFont() const { return m_font; }

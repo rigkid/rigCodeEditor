@@ -5,10 +5,9 @@
 #include "CodeEditorFonts.h"
 #include "CodeEditorWindow.h"
 #include "MWindow.h"
-#include "Mui.h"
 #include "PropertiesWindow.h"
 #include "TextEditorView.h"
-#include "core/IMui.h"
+#include "rigImGui.h"
 #include "core/RigKitEngine.h"
 #include "core/pack/PackRegistry.h"
 #include "ecs/MEcs.h"
@@ -89,8 +88,7 @@ TextEditorPanel::SidebarEntry sidebarEntryFor(entt::registry* reg, entt::entity 
 }
 
 MWindow* windowManagerOf(RigKitEngine* engine) {
-	auto* ui = engine ? engine->getUiManager() : nullptr;
-	auto* mui = dynamic_cast<Mui*>(ui);
+	auto* mui = rigImGui::mui(engine);
 	return mui ? mui->getWindowManager() : nullptr;
 }
 
@@ -100,10 +98,10 @@ rigCodeEditor::rigCodeEditor() : rigCodeEditor(Options{}) {}
 
 rigCodeEditor::rigCodeEditor(Options opts) : IPack("rigCodeEditor"), m_opts(opts) {}
 
-rigCodeEditor::~rigCodeEditor() {
-	auto* engine = getEngine();
-	auto* mui = engine ? dynamic_cast<Mui*>(engine->getUiManager()) : nullptr;
-	if (mui) {
+rigCodeEditor::~rigCodeEditor() = default;
+
+void rigCodeEditor::cleanup() {
+	if (auto* mui = rigImGui::mui(getEngine())) {
 		mui->setUnclaimedFileDropHandler(nullptr);
 	}
 }
@@ -118,10 +116,9 @@ void rigCodeEditor::setup() {
 	if (!engine) {
 		return;
 	}
-	auto* ui = engine->getUiManager();
-	auto* mui = dynamic_cast<Mui*>(ui);
+	auto* mui = rigImGui::mui(engine);
 	if (!mui) {
-		spdlog::warn("[rigCodeEditor] no IMui - skip Code Editor (need rigImGui)");
+		spdlog::warn("[rigCodeEditor] no rigImGui - skip Code Editor (need rigImGui)");
 		return;
 	}
 
@@ -211,10 +208,7 @@ void rigCodeEditor::update(float /*deltaTime*/) {
 }
 
 void rigCodeEditor::wirePropertiesHooks() {
-	auto* engine = getEngine();
-	auto* ui = engine ? engine->getUiManager() : nullptr;
-	auto* mui = dynamic_cast<Mui*>(ui);
-	auto* wm = mui ? mui->getWindowManager() : nullptr;
+	auto* wm = windowManagerOf(getEngine());
 	if (!wm) {
 		return;
 	}
@@ -296,8 +290,7 @@ void rigCodeEditor::addWindowHook(std::function<void(CodeEditorWindow&)> hook) {
 }
 
 void rigCodeEditor::configureCodeWindow(CodeEditorWindow& win, bool fileWindow) {
-	auto* ui = getEngine() ? dynamic_cast<Mui*>(getEngine()->getUiManager()) : nullptr;
-	if (ui) {
+	if (auto* ui = rigImGui::mui(getEngine())) {
 		win.panel().setDialogCallbacks(
 			[ui](const std::string& title, std::vector<std::string> filters,
 				 TextEditorPanel::ConfirmPath onConfirm) {
