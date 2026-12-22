@@ -443,229 +443,251 @@ void TextEditorPanel::writeActiveToDisk(const std::string& path) {
 	m_statusMessage.clear();
 }
 
-void TextEditorPanel::drawContents() {
-	// Returns extension filters for IMui FileDialogs.
-	auto getDialogFilters = [this]() -> std::vector<std::string> {
-		auto lang = m_editor.GetLanguageDefinition();
-		if (lang == TextEditor::LanguageDefinitionId::Gcode)
-			return {".gcode", ".nc", ".cnc", ".tap", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Glsl)
-			return {".glsl", ".vert", ".frag", ".hlsl", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Hlsl)
-			return {".hlsl", ".vert", ".frag", ".glsl", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Cpp ||
-			lang == TextEditor::LanguageDefinitionId::C)
-			return {".cpp", ".c", ".h", ".hpp", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Cs)
-			return {".cs", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Python)
-			return {".py", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Lua)
-			return {".lua", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Json)
-			return {".json", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Xml)
-			return {".xml", ".svg", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Sql)
-			return {".sql", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Markdown)
-			return {".md", ".markdown", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Csv)
-			return {".csv", ".tsv", ".*"};
-		if (lang == TextEditor::LanguageDefinitionId::Fea)
-			return {".fea", ".*"};
-		return {".cpp",	  ".h",	  ".hpp",  ".c",   ".py", ".glsl",
-				".gcode", ".fea", ".json", ".txt", ".*"};
-	};
+std::vector<std::string> TextEditorPanel::dialogFilters() const {
+	auto lang = m_editor.GetLanguageDefinition();
+	if (lang == TextEditor::LanguageDefinitionId::Gcode)
+		return {".gcode", ".nc", ".cnc", ".tap", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Glsl)
+		return {".glsl", ".vert", ".frag", ".hlsl", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Hlsl)
+		return {".hlsl", ".vert", ".frag", ".glsl", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Cpp ||
+		lang == TextEditor::LanguageDefinitionId::C)
+		return {".cpp", ".c", ".h", ".hpp", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Cs)
+		return {".cs", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Python)
+		return {".py", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Lua)
+		return {".lua", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Json)
+		return {".json", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Xml)
+		return {".xml", ".svg", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Sql)
+		return {".sql", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Markdown)
+		return {".md", ".markdown", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Csv)
+		return {".csv", ".tsv", ".*"};
+	if (lang == TextEditor::LanguageDefinitionId::Fea)
+		return {".fea", ".*"};
+	return {".cpp", ".h", ".hpp", ".c", ".py", ".glsl", ".gcode", ".fea", ".json", ".txt", ".*"};
+}
 
-	auto doOpen = [&] {
-		if (!m_openFile)
-			return;
-		m_openFile("Open File",
-				   {".cpp",	 ".h",	  ".hpp",	   ".c",   ".cs",  ".py",	".lua", ".glsl",
-					".vert", ".frag", ".gcode",	   ".nc",  ".fea", ".json", ".xml", ".svg",
-					".txt",	 ".md",	  ".markdown", ".csv", ".tsv", ".*"},
-				   [this](const std::string& path) { openPath(path); });
-	};
+void TextEditorPanel::openFromDialog() {
+	if (!m_openFile)
+		return;
+	m_openFile("Open File",
+			   {".cpp",	 ".h",	  ".hpp",	   ".c",   ".cs",  ".py",	".lua", ".glsl",
+				".vert", ".frag", ".gcode",	   ".nc",  ".fea", ".json", ".xml", ".svg",
+				".txt",	 ".md",	  ".markdown", ".csv", ".tsv", ".*"},
+			   [this](const std::string& path) { openPath(path); });
+}
 
-	auto doSave = [&] {
-		if (!m_saveFile) {
-			if (!m_filePath.empty())
-				writeActiveToDisk(m_filePath);
-			return;
-		}
-		if (m_filePath.empty()) {
-			m_saveFile("Save As", getDialogFilters(),
-					   [this](const std::string& path) { writeActiveToDisk(path); });
-		} else {
+void TextEditorPanel::saveFromMenu() {
+	if (!m_saveFile) {
+		if (!m_filePath.empty())
 			writeActiveToDisk(m_filePath);
-		}
-	};
-
-	auto doSaveAs = [&] {
-		if (!m_saveFile)
-			return;
-		m_saveFile("Save As", getDialogFilters(),
-				   [this](const std::string& path) { writeActiveToDisk(path); });
-	};
-
-	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) {
-		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_N))
-			newDocument();
-		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_O))
-			doOpen();
-		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) {
-			if (ImGui::GetIO().KeyShift)
-				doSaveAs();
-			else
-				doSave();
-		}
-		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_W)) {
-			if (m_openFilesSidebar && m_activeOpenFile >= 0)
-				closeOpenFile(m_activeOpenFile);
-			else if (m_onClose)
-				m_onClose();
-		}
-		handleFindReplaceShortcuts();
+		return;
 	}
+	if (m_filePath.empty()) {
+		m_saveFile("Save As", dialogFilters(),
+				   [this](const std::string& path) { writeActiveToDisk(path); });
+	} else {
+		writeActiveToDisk(m_filePath);
+	}
+}
 
-	if (ImGui::BeginMenuBar()) {
+void TextEditorPanel::saveAsFromMenu() {
+	if (!m_saveFile)
+		return;
+	m_saveFile("Save As", dialogFilters(),
+			   [this](const std::string& path) { writeActiveToDisk(path); });
+}
 
-		if (ImGui::BeginMenu("File")) {
-			if (ImGui::MenuItem("New", "Ctrl+N"))
-				newDocument();
-			ImGui::Separator();
-			if (m_openResourceMenuDraw) {
-				if (ImGui::BeginMenu("Open")) {
-					if (ImGui::MenuItem("File...", "Ctrl+O"))
-						doOpen();
-					if (ImGui::BeginMenu("Resource")) {
-						m_openResourceMenuDraw();
-						ImGui::EndMenu();
-					}
+void TextEditorPanel::clearBuffer() {
+	m_sidebarSelected = -1;
+	m_activeOpenFile = -1;
+	m_pendingSidebar = -1;
+	m_pendingOpen = -1;
+	m_filePath.clear();
+	m_editor.SetText("");
+	m_editor.SetLanguageDefinition(TextEditor::LanguageDefinitionId::None);
+	m_lastUndoIndex = m_editor.GetUndoIndex();
+	m_statusMessage.clear();
+	invalidateStatusNote();
+}
+
+void TextEditorPanel::handleShortcuts() {
+	if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) {
+		return;
+	}
+	if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_N))
+		newDocument();
+	if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_O))
+		openFromDialog();
+	if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) {
+		if (ImGui::GetIO().KeyShift)
+			saveAsFromMenu();
+		else
+			saveFromMenu();
+	}
+	if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_W)) {
+		if (m_openFilesSidebar && m_activeOpenFile >= 0)
+			closeOpenFile(m_activeOpenFile);
+		else if (m_onClose)
+			m_onClose();
+	}
+	handleFindReplaceShortcuts();
+}
+
+void TextEditorPanel::drawMenus() {
+	if (ImGui::BeginMenu("File")) {
+		if (ImGui::MenuItem("New", "Ctrl+N"))
+			newDocument();
+		ImGui::Separator();
+		if (m_openResourceMenuDraw) {
+			if (ImGui::BeginMenu("Open")) {
+				if (ImGui::MenuItem("File...", "Ctrl+O"))
+					openFromDialog();
+				if (ImGui::BeginMenu("Resource")) {
+					m_openResourceMenuDraw();
 					ImGui::EndMenu();
 				}
-			} else if (ImGui::MenuItem("Open...", "Ctrl+O")) {
-				doOpen();
-			}
-			ImGui::Separator();
-			bool noPath = m_filePath.empty();
-			ImGui::BeginDisabled(noPath || m_editor.IsReadOnlyEnabled());
-			if (ImGui::MenuItem("Save", "Ctrl+S"))
-				doSave();
-			ImGui::EndDisabled();
-			if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
-				doSaveAs();
-			if (m_openFilesSidebar && m_activeOpenFile >= 0) {
-				ImGui::Separator();
-				if (ImGui::MenuItem("Close", "Ctrl+W"))
-					closeOpenFile(m_activeOpenFile);
-			} else if (m_onClose) {
-				ImGui::Separator();
-				if (ImGui::MenuItem("Close", "Ctrl+W"))
-					m_onClose();
-			}
-			ImGui::EndMenu();
-		}
-
-		if (ImGui::BeginMenu("Edit")) {
-			bool ro = m_editor.IsReadOnlyEnabled();
-			ImGui::BeginDisabled(!m_editor.CanUndo() || ro);
-			if (ImGui::MenuItem("Undo", "Ctrl+Z"))
-				m_editor.Undo();
-			ImGui::EndDisabled();
-			ImGui::BeginDisabled(!m_editor.CanRedo() || ro);
-			if (ImGui::MenuItem("Redo", "Ctrl+Y"))
-				m_editor.Redo();
-			ImGui::EndDisabled();
-			ImGui::Separator();
-			if (ImGui::MenuItem("Find", "Ctrl+F"))
-				showFind(false);
-			if (ImGui::MenuItem("Find & Replace", "Ctrl+Shift+F"))
-				showFind(true);
-			ImGui::Separator();
-			if (ImGui::MenuItem("Read Only", nullptr, ro))
-				m_editor.SetReadOnlyEnabled(!ro);
-			ImGui::EndMenu();
-		}
-
-		if (ImGui::BeginMenu("View")) {
-			if (ImGui::BeginMenu("Language")) {
-				const struct {
-					const char* label;
-					TextEditor::LanguageDefinitionId id;
-				} kLangs[] = {
-					{"None", TextEditor::LanguageDefinitionId::None},
-					{"C++", TextEditor::LanguageDefinitionId::Cpp},
-					{"C", TextEditor::LanguageDefinitionId::C},
-					{"C#", TextEditor::LanguageDefinitionId::Cs},
-					{"Python", TextEditor::LanguageDefinitionId::Python},
-					{"Lua", TextEditor::LanguageDefinitionId::Lua},
-					{"JSON", TextEditor::LanguageDefinitionId::Json},
-					{"XML", TextEditor::LanguageDefinitionId::Xml},
-					{"SQL", TextEditor::LanguageDefinitionId::Sql},
-					{"AngelScript", TextEditor::LanguageDefinitionId::AngelScript},
-					{"GLSL", TextEditor::LanguageDefinitionId::Glsl},
-					{"HLSL", TextEditor::LanguageDefinitionId::Hlsl},
-					{"G-code", TextEditor::LanguageDefinitionId::Gcode},
-					{"Markdown", TextEditor::LanguageDefinitionId::Markdown},
-					{"CSV", TextEditor::LanguageDefinitionId::Csv},
-					{"FEA", TextEditor::LanguageDefinitionId::Fea},
-				};
-				auto curLang = m_editor.GetLanguageDefinition();
-				for (auto& l : kLangs)
-					if (ImGui::MenuItem(l.label, nullptr, curLang == l.id))
-						m_editor.SetLanguageDefinition(l.id);
 				ImGui::EndMenu();
 			}
-			if (ImGui::BeginMenu("Color Theme")) {
-				const struct {
-					const char* label;
-					TextEditor::PaletteId id;
-				} kPals[] = {
-					{"Dark", TextEditor::PaletteId::Dark},
-					{"Light", TextEditor::PaletteId::Light},
-					{"Mariana", TextEditor::PaletteId::Mariana},
-					{"Retro Blue", TextEditor::PaletteId::RetroBlue},
-				};
-				auto curPal = m_editor.GetPalette();
-				for (auto& p : kPals)
-					if (ImGui::MenuItem(p.label, nullptr, curPal == p.id))
-						m_editor.SetPalette(p.id);
-				ImGui::EndMenu();
-			}
+		} else if (ImGui::MenuItem("Open...", "Ctrl+O")) {
+			openFromDialog();
+		}
+		ImGui::Separator();
+		bool noPath = m_filePath.empty();
+		ImGui::BeginDisabled(noPath || m_editor.IsReadOnlyEnabled());
+		if (ImGui::MenuItem("Save", "Ctrl+S"))
+			saveFromMenu();
+		ImGui::EndDisabled();
+		if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
+			saveAsFromMenu();
+		if (m_openFilesSidebar && m_activeOpenFile >= 0) {
 			ImGui::Separator();
-			bool lineNums = m_editor.IsShowLineNumbersEnabled();
-			if (ImGui::MenuItem("Line Numbers", nullptr, lineNums))
-				m_editor.SetShowLineNumbersEnabled(!lineNums);
-			bool autoInd = m_editor.IsAutoIndentEnabled();
-			if (ImGui::MenuItem("Auto Indent", nullptr, autoInd))
-				m_editor.SetAutoIndentEnabled(!autoInd);
-			bool showWS = m_editor.IsShowWhitespacesEnabled();
-			if (ImGui::MenuItem("Show Whitespace", nullptr, showWS))
-				m_editor.SetShowWhitespacesEnabled(!showWS);
-			bool shortTabs = m_editor.IsShortTabsEnabled();
-			if (ImGui::MenuItem("Short Tabs", nullptr, shortTabs))
-				m_editor.SetShortTabsEnabled(!shortTabs);
+			if (ImGui::MenuItem("Close", "Ctrl+W"))
+				closeOpenFile(m_activeOpenFile);
+		} else if (m_onClose) {
 			ImGui::Separator();
-			{
-				int tabSz = m_editor.GetTabSize();
-				ImGui::SetNextItemWidth(60.f);
-				if (ImGui::DragInt("Tab Size", &tabSz, 1.f, 1, 8))
-					m_editor.SetTabSize(tabSz);
-			}
-			{
-				float ls = m_editor.GetLineSpacing();
-				ImGui::SetNextItemWidth(60.f);
-				if (ImGui::DragFloat("Line Spacing", &ls, 0.05f, 1.0f, 2.0f, "%.2f"))
-					m_editor.SetLineSpacing(ls);
-			}
+			if (ImGui::MenuItem("Close", "Ctrl+W"))
+				m_onClose();
+		}
+		ImGui::EndMenu();
+	}
+
+	if (ImGui::BeginMenu("Edit")) {
+		bool ro = m_editor.IsReadOnlyEnabled();
+		ImGui::BeginDisabled(!m_editor.CanUndo() || ro);
+		if (ImGui::MenuItem("Undo", "Ctrl+Z"))
+			m_editor.Undo();
+		ImGui::EndDisabled();
+		ImGui::BeginDisabled(!m_editor.CanRedo() || ro);
+		if (ImGui::MenuItem("Redo", "Ctrl+Y"))
+			m_editor.Redo();
+		ImGui::EndDisabled();
+		ImGui::Separator();
+		if (ImGui::MenuItem("Find", "Ctrl+F"))
+			showFind(false);
+		if (ImGui::MenuItem("Find & Replace", "Ctrl+Shift+F"))
+			showFind(true);
+		ImGui::Separator();
+		if (ImGui::MenuItem("Read Only", nullptr, ro))
+			m_editor.SetReadOnlyEnabled(!ro);
+		ImGui::EndMenu();
+	}
+
+	if (ImGui::BeginMenu("View")) {
+		if (ImGui::BeginMenu("Language")) {
+			const struct {
+				const char* label;
+				TextEditor::LanguageDefinitionId id;
+			} kLangs[] = {
+				{"None", TextEditor::LanguageDefinitionId::None},
+				{"C++", TextEditor::LanguageDefinitionId::Cpp},
+				{"C", TextEditor::LanguageDefinitionId::C},
+				{"C#", TextEditor::LanguageDefinitionId::Cs},
+				{"Python", TextEditor::LanguageDefinitionId::Python},
+				{"Lua", TextEditor::LanguageDefinitionId::Lua},
+				{"JSON", TextEditor::LanguageDefinitionId::Json},
+				{"XML", TextEditor::LanguageDefinitionId::Xml},
+				{"SQL", TextEditor::LanguageDefinitionId::Sql},
+				{"AngelScript", TextEditor::LanguageDefinitionId::AngelScript},
+				{"GLSL", TextEditor::LanguageDefinitionId::Glsl},
+				{"HLSL", TextEditor::LanguageDefinitionId::Hlsl},
+				{"G-code", TextEditor::LanguageDefinitionId::Gcode},
+				{"Markdown", TextEditor::LanguageDefinitionId::Markdown},
+				{"CSV", TextEditor::LanguageDefinitionId::Csv},
+				{"FEA", TextEditor::LanguageDefinitionId::Fea},
+			};
+			auto curLang = m_editor.GetLanguageDefinition();
+			for (auto& l : kLangs)
+				if (ImGui::MenuItem(l.label, nullptr, curLang == l.id))
+					m_editor.SetLanguageDefinition(l.id);
 			ImGui::EndMenu();
 		}
+		if (ImGui::BeginMenu("Color Theme")) {
+			const struct {
+				const char* label;
+				TextEditor::PaletteId id;
+			} kPals[] = {
+				{"Dark", TextEditor::PaletteId::Dark},
+				{"Light", TextEditor::PaletteId::Light},
+				{"Mariana", TextEditor::PaletteId::Mariana},
+				{"Retro Blue", TextEditor::PaletteId::RetroBlue},
+			};
+			auto curPal = m_editor.GetPalette();
+			for (auto& p : kPals)
+				if (ImGui::MenuItem(p.label, nullptr, curPal == p.id))
+					m_editor.SetPalette(p.id);
+			ImGui::EndMenu();
+		}
+		ImGui::Separator();
+		bool lineNums = m_editor.IsShowLineNumbersEnabled();
+		if (ImGui::MenuItem("Line Numbers", nullptr, lineNums))
+			m_editor.SetShowLineNumbersEnabled(!lineNums);
+		bool autoInd = m_editor.IsAutoIndentEnabled();
+		if (ImGui::MenuItem("Auto Indent", nullptr, autoInd))
+			m_editor.SetAutoIndentEnabled(!autoInd);
+		bool showWS = m_editor.IsShowWhitespacesEnabled();
+		if (ImGui::MenuItem("Show Whitespace", nullptr, showWS))
+			m_editor.SetShowWhitespacesEnabled(!showWS);
+		bool shortTabs = m_editor.IsShortTabsEnabled();
+		if (ImGui::MenuItem("Short Tabs", nullptr, shortTabs))
+			m_editor.SetShortTabsEnabled(!shortTabs);
+		ImGui::Separator();
+		{
+			int tabSz = m_editor.GetTabSize();
+			ImGui::SetNextItemWidth(60.f);
+			if (ImGui::DragInt("Tab Size", &tabSz, 1.f, 1, 8))
+				m_editor.SetTabSize(tabSz);
+		}
+		{
+			float ls = m_editor.GetLineSpacing();
+			ImGui::SetNextItemWidth(60.f);
+			if (ImGui::DragFloat("Line Spacing", &ls, 0.05f, 1.0f, 2.0f, "%.2f"))
+				m_editor.SetLineSpacing(ls);
+		}
+		ImGui::EndMenu();
+	}
+}
 
+void TextEditorPanel::drawContents() {
+	handleShortcuts();
+
+	if (ImGui::BeginMenuBar()) {
+		drawMenus();
 		ImGui::EndMenuBar();
 	}
 
+	drawBody();
+}
+
+void TextEditorPanel::drawBody() {
 	if (m_toolbarDraw) {
 		m_toolbarDraw();
 		ImGui::Separator();

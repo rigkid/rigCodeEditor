@@ -38,6 +38,31 @@ class TextEditorPanel {
 	/** @brief Menu bar + tabs + editor + status - call inside an open ImGui window. */
 	void drawContents();
 
+	/**
+	 * @brief New, open, save, close, and find shortcuts for the focused window.
+	 * @details Call once per frame from the host window. `drawContents` already
+	 * does this. A host that draws its own menu bar calls this, then `drawMenus`
+	 * and `drawBody`.
+	 */
+	void handleShortcuts();
+
+	/**
+	 * @brief File, Edit, and View menus.
+	 * @details Call between `BeginMenuBar` and `EndMenuBar`. Does not open the
+	 * menu bar itself, so a host can add its own menus on the same bar.
+	 */
+	void drawMenus();
+
+	/**
+	 * @brief Toolbar, find bar, tabs, editor, and status. No menu bar.
+	 * @details The find bar stays hidden until Find or Ctrl+F. Regex is the
+	 * `[.*]` toggle on that bar.
+	 */
+	void drawBody();
+
+	/** @brief Empty the buffer and drop its disk path. */
+	void clearBuffer();
+
 	void setText(const std::string& text,
 				 TextEditor::LanguageDefinitionId lang = TextEditor::LanguageDefinitionId::None);
 	std::string getText() const;
@@ -169,6 +194,11 @@ class TextEditorPanel {
 		std::string text;
 		TextEditor::LanguageDefinitionId lang = TextEditor::LanguageDefinitionId::None;
 	};
+
+	std::vector<std::string> dialogFilters() const;
+	void openFromDialog();
+	void saveFromMenu();
+	void saveAsFromMenu();
 
 	TextEditor::LanguageDefinitionId languageForPath(const std::string& path) const;
 	void detectLanguage(const std::string& path);
